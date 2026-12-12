@@ -66,9 +66,16 @@ impl Default for WorkingView {
 ///
 /// Silence is never banned. A set that was submitted and not drawn is not banned.
 /// Another player's broadcast of the same set does not ban it for `player`.
-#[allow(unused_variables)]
 pub fn is_banned(prefix: &Transcript, player: PlayerId, message: SetId) -> bool {
-    todo!("transcript::is_banned")
+    prefix.0.iter().any(|statement| {
+        matches!(
+            statement,
+            Statement::Said {
+                player: speaker,
+                message: said,
+            } if *speaker == player && *said == message
+        )
+    })
 }
 
 /// Whether `action` is legal for `player` given the broadcasts in `prefix`.

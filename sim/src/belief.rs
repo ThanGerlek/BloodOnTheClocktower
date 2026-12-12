@@ -21,8 +21,6 @@ use crate::transcript::{Statement, Transcript, WorkingView};
 /// them to that player's cell count.
 #[derive(Clone, Debug)]
 pub struct CellTable {
-    // Read by `log_weight` and `weight` once those stubs are filled in.
-    #[allow(dead_code)]
     log_weights: Vec<f64>,
     player_count: usize,
     roster_count: usize,
@@ -111,17 +109,37 @@ impl CellTable {
     ///
     /// [`f64::NEG_INFINITY`] when the roster was dropped or is outside the cell.
     /// Index is `player * roster_count + roster`.
-    #[allow(unused_variables)]
     pub fn log_weight(&self, player: PlayerId, roster: RosterId) -> f64 {
-        todo!("belief::log_weight")
+        self.log_weights[self.index(player, roster)]
     }
 
     /// Probability of `roster` in `player`'s row.
     ///
     /// Zero when the log-weight is [`f64::NEG_INFINITY`].
-    #[allow(unused_variables)]
     pub fn weight(&self, player: PlayerId, roster: RosterId) -> f64 {
-        todo!("belief::weight")
+        let log_weight = self.log_weight(player, roster);
+        if log_weight.is_finite() {
+            log_weight.exp()
+        } else {
+            0.0
+        }
+    }
+
+    fn index(&self, player: PlayerId, roster: RosterId) -> usize {
+        let player = player.0 as usize;
+        let roster = roster.0 as usize;
+        assert!(
+            player < self.player_count,
+            "player {} is outside 0..{}",
+            player,
+            self.player_count
+        );
+        assert!(
+            roster < self.roster_count,
+            "roster {roster} is outside 0..{}",
+            self.roster_count
+        );
+        player * self.roster_count + roster
     }
 
     /// Whether an update emptied this cell and the previous weights were restored.
@@ -134,14 +152,17 @@ impl CellTable {
     ///
     /// This is the set `C` reads. It is not [`crate::CellPartition::members`].
     /// The result has width `roster_count`, with high bits clear.
-    #[allow(unused_variables)]
     pub fn positive_support(
         &self,
         cells: &CellPartition,
         player: PlayerId,
         cell: CellId,
     ) -> BitSet {
-        todo!("belief::positive_support")
+        let members = &cells.members[player.0 as usize][cell.0 as usize];
+        let ids = members
+            .iter()
+            .filter(|roster| self.weight(player, *roster) > 0.0);
+        BitSet::from_ids(self.roster_count, ids)
     }
 }
 
@@ -187,7 +208,6 @@ pub fn certain_extension(
 /// Weight that `player`'s `cell` assigns to `phi`.
 ///
 /// Sum of weights on rosters in `phi`. Weights outside the cell are zero.
-#[allow(unused_variables)]
 pub fn credence(
     table: &CellTable,
     cells: &CellPartition,
@@ -195,7 +215,14 @@ pub fn credence(
     cell: CellId,
     phi: &BitSet,
 ) -> f64 {
-    todo!("belief::credence")
+    let members = &cells.members[player.0 as usize][cell.0 as usize];
+    let mut sum = 0.0;
+    for roster in phi.iter() {
+        if members.contains(roster) {
+            sum += table.weight(player, roster);
+        }
+    }
+    sum
 }
 
 /// `me`'s expected value of `other`'s credence in `phi`.

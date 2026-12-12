@@ -11,12 +11,12 @@ use sim::{
     resolve_broadcast, setup_agent, terminal_score, try_from_rows, uniform, update_on_execution,
     update_on_statement, update_on_tail, utilities, AgentSnapshot, Alignment, BatchPlaySummary,
     BitSet, CappedPlay, CellId, CellPartition, CellTable, Character, CharacterId, CharacterSpec,
-    Chooser, Claim, CliChooser, CompletedPlay, DirectMurderView, DirectPlayer, Draw, Engine,
-    Epistemic, GameError, Level0, LevelK, ModelFailure, MurderCtx, Observation, Phase, PlayError,
-    PlayerId, PlayerMask, Policy, PredicateFormula, QueryCtx, ReplayTo, Roster, RosterId, Run,
-    ScoreError, ScriptChooser, ScriptedDraw, SeatSpec, SeatView, SetId, SetPool, SetupError,
-    Statement, StaticGame, StubPolicy, SubmitUntilPublished, TailCheck, TalkAction, TalkChoice,
-    Transcript, WorkingView,
+    Chooser, Claim, CliChooser, CompletedPlay, Cover, DemonSupport, DirectMurderView, DirectPlayer,
+    Draw, Engine, Epistemic, GameError, Level0, LevelK, ModelFailure, MurderCtx, Observation,
+    Phase, PlayError, PlayerId, PlayerMask, Policy, PredicateFormula, QueryCtx, ReplayTo, Reply,
+    Respond, Roster, RosterId, Run, ScoreError, ScriptChooser, ScriptedDraw, SeatSpec, SeatView,
+    SetId, SetPool, SetupError, Statement, StaticGame, StubPolicy, SubmitUntilPublished, TailCheck,
+    TalkAction, TalkChoice, Transcript, VoteGuess, WorkingView,
 };
 
 #[test]
@@ -50,6 +50,7 @@ fn public_api_is_named() {
     let _ = touch_tail;
     let _ = touch_replay;
     let _ = touch_level0;
+    let _ = touch_vote_guess;
     let _ = touch_statement;
     let _ = touch_talk;
     let _ = touch_talk_choice;
@@ -82,6 +83,10 @@ fn public_api_is_named() {
             as fn(&CliChooser<std::io::Cursor<Vec<u8>>, Vec<u8>>) -> &Vec<u8>,
     );
     lock_policy(StubPolicy::talk, StubPolicy::vote, StubPolicy::murder);
+    lock_policy(Cover::talk, Cover::vote, Cover::murder);
+    lock_policy(Reply::talk, Reply::vote, Reply::murder);
+    lock_policy(DemonSupport::talk, DemonSupport::vote, DemonSupport::murder);
+    lock_policy(Respond::talk, Respond::vote, Respond::murder);
 
     lock_sig(BitSet::from_ids as fn(usize, Vec<RosterId>) -> BitSet);
     lock_sig(BitSet::roster_count as fn(&BitSet) -> usize);
@@ -506,6 +511,13 @@ fn touch_level0(level: Level0) -> u8 {
     match level {
         Level0::Silent => 0,
         Level0::BroadcastCell => 1,
+    }
+}
+
+fn touch_vote_guess(guess: VoteGuess) -> u8 {
+    match guess {
+        VoteGuess::Singleton => 0,
+        VoteGuess::DemonSupport => 1,
     }
 }
 

@@ -2,9 +2,10 @@
 //!
 //! Types and the packing helpers ([`BitSet::from_ids`], [`SetPool::intern`],
 //! [`PlayerMask`], [`CellTable::from_weights`], [`ScriptedDraw`]) are implemented.
-//! Every game rule is a [`todo!`] stub. The rustdoc on each stub is the contract
-//! shared by tests and implementations. Replacing a stub must not change its
-//! signature.
+//! [`Level0`], the script policies, and the belief, ban, and score reads those
+//! policies use have bodies. The remaining game rules are [`todo!`] stubs. The
+//! rustdoc on each stub is the contract shared by tests and implementations.
+//! Replacing a stub must not change its signature.
 //!
 //! [`PlayerId`]`(0)` is seat P1 in the notes.
 //!
@@ -41,6 +42,7 @@ pub mod levelk;
 pub mod policy;
 pub mod pool;
 pub mod score;
+pub mod scripts;
 pub mod seat;
 pub mod tail;
 pub mod transcript;
@@ -68,6 +70,7 @@ pub use levelk::{Level0, LevelK, SubmitUntilPublished};
 pub use policy::{MurderCtx, Policy, QueryCtx};
 pub use pool::SetPool;
 pub use score::{execution_result, terminal_score, utilities, ScoreError};
+pub use scripts::{Cover, DemonSupport, Reply, Respond, VoteGuess};
 pub use seat::{
     Chooser, CliChooser, DirectMurderView, DirectPlayer, ScriptChooser, SeatView, StubPolicy,
     TalkChoice,

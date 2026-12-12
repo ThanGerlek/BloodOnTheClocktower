@@ -4,7 +4,7 @@
 //! Evil-majority test runs after the murder, not between execution and murder.
 //! `executed == None` is nobody, not seat 0.
 
-use crate::game::StaticGame;
+use crate::game::{Alignment, StaticGame};
 use crate::ids::{PlayerId, PlayerMask, RosterId};
 
 /// Why [`terminal_score`] rejected a pair of outcomes.
@@ -41,9 +41,38 @@ pub enum ScoreError {
 /// Preconditions: `ballots` has length `player_count`, and every mask has only
 /// bits in `0..player_count`. The engine rejects other masks as
 /// [`crate::PlayError::IllegalVote`] before it calls this function.
-#[allow(unused_variables)]
 pub fn execution_result(ballots: &[PlayerMask], player_count: usize) -> Option<PlayerId> {
-    todo!("score::execution_result")
+    let mut tallies = vec![0u32; player_count];
+    for ballot in ballots {
+        let mut bits = ballot.0;
+        let mut seat = 0usize;
+        while bits != 0 && seat < player_count {
+            if bits & 1 == 1 {
+                tallies[seat] += 1;
+            }
+            bits >>= 1;
+            seat += 1;
+        }
+    }
+    let mut best_tally = 0u32;
+    let mut best_seat = 0usize;
+    let mut tied = false;
+    let mut any = false;
+    for (seat, &tally) in tallies.iter().enumerate() {
+        if !any || tally > best_tally {
+            best_tally = tally;
+            best_seat = seat;
+            tied = false;
+            any = true;
+        } else if tally == best_tally {
+            tied = true;
+        }
+    }
+    if any && !tied && best_tally as usize * 2 >= player_count {
+        Some(PlayerId(best_seat as u16))
+    } else {
+        None
+    }
 }
 
 /// Score of a finished execution and, when the demon lives, a murder.
@@ -60,14 +89,58 @@ pub fn execution_result(ballots: &[PlayerMask], player_count: usize) -> Option<P
 /// positive.
 ///
 /// The return value is that ratio as `f64`. `1` and `0` and `1/2` are exact.
-#[allow(unused_variables)]
 pub fn terminal_score(
     game: &StaticGame,
     roster: RosterId,
     executed: Option<PlayerId>,
     murdered: Option<PlayerId>,
 ) -> Result<f64, ScoreError> {
-    todo!("score::terminal_score")
+    let row = roster.0 as usize;
+    let demon = game.demon_of[row];
+    let align = &game.align_of[row];
+    let mut living = vec![true; align.len()];
+    if let Some(executed_player) = executed {
+        let index = executed_player.0 as usize;
+        if index < living.len() {
+            living[index] = false;
+        }
+        if executed_player == demon {
+            return match murdered {
+                Some(murdered) => Err(ScoreError::MurderAfterDemonExecution {
+                    executed: executed_player,
+                    murdered,
+                }),
+                None => Ok(1.0),
+            };
+        }
+    }
+    let Some(murdered) = murdered else {
+        return Err(ScoreError::MissingMurder { demon });
+    };
+    let index = murdered.0 as usize;
+    let still_living = index < living.len() && living[index];
+    if executed == Some(murdered) || !still_living {
+        return Err(ScoreError::IllegalMurderTarget { executed, murdered });
+    }
+    living[index] = false;
+    let mut good = 0u32;
+    let mut evil = 0u32;
+    for (seat, alive) in living.iter().enumerate() {
+        if !alive {
+            continue;
+        }
+        match align[seat] {
+            Alignment::Good => good += 1,
+            Alignment::Evil => evil += 1,
+        }
+    }
+    if evil > good {
+        Ok(0.0)
+    } else if good == evil {
+        Ok(0.5)
+    } else {
+        Ok(f64::from(good) / f64::from(good + evil))
+    }
 }
 
 /// Utility of each seat, in [`PlayerId`] order, including dead seats.
