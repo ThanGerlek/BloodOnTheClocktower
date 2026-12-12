@@ -75,46 +75,87 @@ impl BitSet {
     /// Intersection. The result has the same width as `self`.
     ///
     /// Panics if `other.roster_count()` differs. High bits stay clear.
-    #[allow(unused_variables)]
     pub fn and(&self, other: &BitSet) -> BitSet {
-        todo!("bitset::and")
+        self.require_same_width(other);
+        BitSet {
+            words: self
+                .words
+                .iter()
+                .zip(other.words.iter())
+                .map(|(left, right)| left & right)
+                .collect(),
+            roster_count: self.roster_count,
+        }
     }
 
     /// Union. The result has the same width as `self`.
     ///
     /// Panics if `other.roster_count()` differs. High bits stay clear.
-    #[allow(unused_variables)]
     pub fn or(&self, other: &BitSet) -> BitSet {
-        todo!("bitset::or")
+        self.require_same_width(other);
+        BitSet {
+            words: self
+                .words
+                .iter()
+                .zip(other.words.iter())
+                .map(|(left, right)| left | right)
+                .collect(),
+            roster_count: self.roster_count,
+        }
     }
 
     /// Complement relative to this set's roster width.
     ///
     /// High bits above `roster_count` stay clear.
-    #[allow(unused_variables)]
     pub fn complement(&self) -> BitSet {
-        todo!("bitset::complement")
+        let mut words: Vec<u64> = self.words.iter().map(|word| !word).collect();
+        let leftover = self.roster_count % 64;
+        if leftover != 0 {
+            if let Some(last) = words.last_mut() {
+                *last &= (1u64 << leftover) - 1;
+            }
+        }
+        BitSet {
+            words,
+            roster_count: self.roster_count,
+        }
     }
 
     /// Whether every member of `self` is a member of `other`.
     ///
     /// Panics if the widths differ.
-    #[allow(unused_variables)]
     pub fn is_subset(&self, other: &BitSet) -> bool {
-        todo!("bitset::is_subset")
+        self.require_same_width(other);
+        self.words
+            .iter()
+            .zip(other.words.iter())
+            .all(|(left, right)| left & !right == 0)
     }
 
     /// Whether the two sets share a member.
     ///
     /// Panics if the widths differ.
-    #[allow(unused_variables)]
     pub fn intersects(&self, other: &BitSet) -> bool {
-        todo!("bitset::intersects")
+        self.require_same_width(other);
+        self.words
+            .iter()
+            .zip(other.words.iter())
+            .any(|(left, right)| left & right != 0)
     }
 
     /// Number of members.
-    #[allow(unused_variables)]
     pub fn count(&self) -> usize {
-        todo!("bitset::count")
+        self.words
+            .iter()
+            .map(|word| word.count_ones() as usize)
+            .sum()
+    }
+
+    fn require_same_width(&self, other: &BitSet) {
+        assert_eq!(
+            self.roster_count, other.roster_count,
+            "bitset widths differ: {} and {}",
+            self.roster_count, other.roster_count
+        );
     }
 }

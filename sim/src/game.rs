@@ -4,7 +4,7 @@
 //! part of it. [`PlayerId`]`(0)` is the note's P1.
 
 use crate::bitset::BitSet;
-use crate::ids::{CharacterId, PlayerId};
+use crate::ids::{CharacterId, PlayerId, RosterId};
 
 /// Team a character scores for.
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug)]
@@ -185,12 +185,40 @@ pub struct StaticGame {
 ///
 /// Character ids are indices into `characters`, in the order given. Roster ids
 /// are indices into `rosters`, in the order given.
-#[allow(unused_variables)]
 pub fn try_from_rows(
     characters: Vec<CharacterSpec>,
     rosters: Vec<Roster>,
 ) -> Result<StaticGame, GameError> {
-    todo!("game::try_from_rows")
+    if rosters.is_empty() {
+        return Err(GameError::EmptyUrs);
+    }
+    let n = rosters[0].0.len();
+    if n < 3 {
+        return Err(GameError::TooFewPlayers { n });
+    }
+    if n > 64 {
+        return Err(GameError::TooManyPlayers { n });
+    }
+    reject_duplicate_names(&characters)?;
+    reject_good_demons(&characters)?;
+    for (roster_index, roster) in rosters.iter().enumerate() {
+        reject_roster(&characters, roster_index, roster, n)?;
+    }
+
+    let width = rosters.len();
+    let mut compiled: Vec<Character> = characters
+        .iter()
+        .map(|spec| Character {
+            name: spec.name.clone(),
+            alignment: spec.alignment,
+            demon: spec.demon,
+            predicate: BitSet::from_ids(width, std::iter::empty()),
+        })
+        .collect();
+    for (index, spec) in characters.iter().enumerate() {
+        compiled[index].predicate = compile_predicate(&spec.predicate, &compiled, &rosters)?;
+    }
+    Ok(with_columns(compiled, rosters))
 }
 
 /// Compile `formula` against `rosters`.
@@ -203,13 +231,24 @@ pub fn try_from_rows(
 /// names an index the slices do not have. Panics if the character predicates are
 /// consulted for anything other than alignment and demon-hood; this function does
 /// not read [`Character::predicate`].
-#[allow(unused_variables)]
 pub fn compile_predicate(
     formula: &PredicateFormula,
     characters: &[Character],
     rosters: &[Roster],
 ) -> Result<BitSet, GameError> {
-    todo!("game::compile_predicate")
+    let n = rosters
+        .iter()
+        .map(|roster| roster.0.len())
+        .min()
+        .unwrap_or(0);
+    check_formula(formula, characters.len(), n)?;
+    let mut members = Vec::new();
+    for (index, roster) in rosters.iter().enumerate() {
+        if holds(formula, characters, &roster.0)? {
+            members.push(RosterId(index as u32));
+        }
+    }
+    Ok(BitSet::from_ids(rosters.len(), members))
 }
 
 /// Injections of `characters` into `n` labeled seats, then the demon and majority filters.
@@ -224,10 +263,276 @@ pub fn compile_predicate(
 /// Reject `n < 3`, `n > 64`, duplicate names, a Good demon, `C < n`, and a filter
 /// that keeps nothing. Row order must be deterministic and must not depend on hash
 /// iteration. Callers must not treat that order as part of the game.
-#[allow(unused_variables)]
 pub fn enumerate_injections(
     n: usize,
     characters: Vec<CharacterSpec>,
 ) -> Result<StaticGame, GameError> {
-    todo!("game::enumerate_injections")
+    if n < 3 {
+        return Err(GameError::TooFewPlayers { n });
+    }
+    if n > 64 {
+        return Err(GameError::TooManyPlayers { n });
+    }
+    reject_duplicate_names(&characters)?;
+    reject_good_demons(&characters)?;
+    if characters.len() < n {
+        return Err(GameError::PoolSmallerThanTable {
+            characters: characters.len(),
+            players: n,
+        });
+    }
+    let rosters = injections(&characters, n);
+    if rosters.is_empty() {
+        return Err(GameError::EmptyUrs);
+    }
+    try_from_rows(characters, rosters)
+}
+
+fn reject_duplicate_names(characters: &[CharacterSpec]) -> Result<(), GameError> {
+    let mut seen = std::collections::BTreeSet::new();
+    for spec in characters {
+        if !seen.insert(spec.name.as_str()) {
+            return Err(GameError::DuplicateName {
+                name: spec.name.clone(),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn reject_good_demons(characters: &[CharacterSpec]) -> Result<(), GameError> {
+    for (index, spec) in characters.iter().enumerate() {
+        if spec.demon && spec.alignment != Alignment::Evil {
+            return Err(GameError::DemonNotEvil {
+                character: CharacterId(index as u16),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn reject_roster(
+    characters: &[CharacterSpec],
+    roster_index: usize,
+    roster: &Roster,
+    n: usize,
+) -> Result<(), GameError> {
+    if roster.0.len() != n {
+        return Err(GameError::UnevenRoster {
+            roster: roster_index,
+            len: roster.0.len(),
+            expected: n,
+        });
+    }
+    let mut seen = vec![false; characters.len()];
+    let mut demons = 0usize;
+    let mut good = 0u16;
+    let mut evil = 0u16;
+    for id in &roster.0 {
+        let index = id.0 as usize;
+        if index >= characters.len() {
+            return Err(GameError::BadCharacter { character: *id });
+        }
+        if seen[index] {
+            return Err(GameError::DuplicateCharacter {
+                roster: roster_index,
+                character: *id,
+            });
+        }
+        seen[index] = true;
+        let spec = &characters[index];
+        if spec.demon {
+            demons += 1;
+        }
+        match spec.alignment {
+            Alignment::Good => good += 1,
+            Alignment::Evil => evil += 1,
+        }
+    }
+    if demons != 1 {
+        return Err(GameError::DemonCount {
+            roster: roster_index,
+            count: demons,
+        });
+    }
+    if good < evil {
+        return Err(GameError::GoodMinority {
+            roster: roster_index,
+        });
+    }
+    Ok(())
+}
+
+fn check_formula(
+    formula: &PredicateFormula,
+    character_count: usize,
+    n: usize,
+) -> Result<(), GameError> {
+    match formula {
+        PredicateFormula::SeatIs(player, character) => {
+            check_seat(*player, n)?;
+            if character.0 as usize >= character_count {
+                return Err(GameError::BadCharacter {
+                    character: *character,
+                });
+            }
+            Ok(())
+        }
+        PredicateFormula::SeatAlign(player, _) | PredicateFormula::SeatIsDemon(player) => {
+            check_seat(*player, n)
+        }
+        PredicateFormula::And(clauses) | PredicateFormula::Or(clauses) => {
+            for clause in clauses {
+                check_formula(clause, character_count, n)?;
+            }
+            Ok(())
+        }
+        PredicateFormula::Not(inner) => check_formula(inner, character_count, n),
+        PredicateFormula::True | PredicateFormula::False => Ok(()),
+    }
+}
+
+fn check_seat(player: PlayerId, n: usize) -> Result<(), GameError> {
+    if player.0 as usize >= n {
+        Err(GameError::BadSeat { player })
+    } else {
+        Ok(())
+    }
+}
+
+fn holds(
+    formula: &PredicateFormula,
+    characters: &[Character],
+    roster: &[CharacterId],
+) -> Result<bool, GameError> {
+    match formula {
+        PredicateFormula::SeatIs(player, character) => Ok(roster[player.0 as usize] == *character),
+        PredicateFormula::SeatAlign(player, alignment) => {
+            let character = seated(characters, roster, *player)?;
+            Ok(character.alignment == *alignment)
+        }
+        PredicateFormula::SeatIsDemon(player) => {
+            let character = seated(characters, roster, *player)?;
+            Ok(character.demon)
+        }
+        PredicateFormula::And(clauses) => {
+            let mut value = true;
+            for clause in clauses {
+                value &= holds(clause, characters, roster)?;
+            }
+            Ok(value)
+        }
+        PredicateFormula::Or(clauses) => {
+            let mut value = false;
+            for clause in clauses {
+                value |= holds(clause, characters, roster)?;
+            }
+            Ok(value)
+        }
+        PredicateFormula::Not(inner) => Ok(!holds(inner, characters, roster)?),
+        PredicateFormula::True => Ok(true),
+        PredicateFormula::False => Ok(false),
+    }
+}
+
+fn seated<'a>(
+    characters: &'a [Character],
+    roster: &[CharacterId],
+    player: PlayerId,
+) -> Result<&'a Character, GameError> {
+    let id = roster[player.0 as usize];
+    characters
+        .get(id.0 as usize)
+        .ok_or(GameError::BadCharacter { character: id })
+}
+
+fn with_columns(characters: Vec<Character>, rosters: Vec<Roster>) -> StaticGame {
+    let mut char_of = Vec::with_capacity(rosters.len());
+    let mut align_of = Vec::with_capacity(rosters.len());
+    let mut demon_of = Vec::with_capacity(rosters.len());
+    let mut good_count = Vec::with_capacity(rosters.len());
+    let mut evil_count = Vec::with_capacity(rosters.len());
+    for roster in &rosters {
+        let mut seats = Vec::with_capacity(roster.0.len());
+        let mut alignments = Vec::with_capacity(roster.0.len());
+        let mut demon = None;
+        let mut good = 0u16;
+        let mut evil = 0u16;
+        for (seat, character_id) in roster.0.iter().copied().enumerate() {
+            let character = &characters[character_id.0 as usize];
+            seats.push(character_id);
+            alignments.push(character.alignment);
+            match character.alignment {
+                Alignment::Good => good += 1,
+                Alignment::Evil => evil += 1,
+            }
+            if character.demon {
+                demon = Some(PlayerId(seat as u16));
+            }
+        }
+        char_of.push(seats);
+        align_of.push(alignments);
+        demon_of.push(demon.expect("validated roster has one demon"));
+        good_count.push(good);
+        evil_count.push(evil);
+    }
+    StaticGame {
+        characters,
+        rosters,
+        char_of,
+        align_of,
+        demon_of,
+        good_count,
+        evil_count,
+    }
+}
+
+fn injections(characters: &[CharacterSpec], n: usize) -> Vec<Roster> {
+    let mut rows = Vec::new();
+    let mut used = vec![false; characters.len()];
+    let mut current = Vec::with_capacity(n);
+    visit(characters, n, &mut used, &mut current, &mut rows);
+    rows
+}
+
+fn visit(
+    characters: &[CharacterSpec],
+    n: usize,
+    used: &mut [bool],
+    current: &mut Vec<CharacterId>,
+    rows: &mut Vec<Roster>,
+) {
+    if current.len() == n {
+        if one_demon_and_good_majority(characters, current) {
+            rows.push(Roster(current.clone()));
+        }
+        return;
+    }
+    for index in 0..characters.len() {
+        if used[index] {
+            continue;
+        }
+        used[index] = true;
+        current.push(CharacterId(index as u16));
+        visit(characters, n, used, current, rows);
+        current.pop();
+        used[index] = false;
+    }
+}
+
+fn one_demon_and_good_majority(characters: &[CharacterSpec], seats: &[CharacterId]) -> bool {
+    let mut demons = 0usize;
+    let mut good = 0usize;
+    let mut evil = 0usize;
+    for id in seats {
+        let spec = &characters[id.0 as usize];
+        if spec.demon {
+            demons += 1;
+        }
+        match spec.alignment {
+            Alignment::Good => good += 1,
+            Alignment::Evil => evil += 1,
+        }
+    }
+    demons == 1 && good >= evil
 }
