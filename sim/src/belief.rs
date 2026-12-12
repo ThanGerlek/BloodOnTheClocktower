@@ -1,0 +1,322 @@
+//! Log-weight beliefs. `C` and the credence queries read this table. `K` does not.
+//!
+//! Storage is player-major: index `player * R + roster`. A dropped roster stores
+//! [`f64::NEG_INFINITY`], not a finite weight plus `ln(0)`. Outside a cell the
+//! weight is 0 and stays 0. [`CellTable::from_weights`] does not renormalize.
+//! Updates do, inside each cell, in log space.
+
+use crate::bitset::BitSet;
+use crate::cells::CellPartition;
+use crate::game::StaticGame;
+use crate::ids::{CellId, PlayerId, RosterId};
+use crate::policy::Policy;
+use crate::pool::SetPool;
+use crate::transcript::{Statement, Transcript, WorkingView};
+
+/// One agent's beliefs for every cell, under one attributed strategy.
+///
+/// The table is not shared across agents when those agents attribute different
+/// strategies. [`from_weights`](Self::from_weights) records no model failures and
+/// leaves each player's failure flags empty until [`uniform`] or an update sizes
+/// them to that player's cell count.
+#[derive(Clone, Debug)]
+pub struct CellTable {
+    // Read by `log_weight` and `weight` once those stubs are filled in.
+    #[allow(dead_code)]
+    log_weights: Vec<f64>,
+    player_count: usize,
+    roster_count: usize,
+    /// `failed[player][cell]` once sized. Empty inner vectors mean "not sized".
+    // Read by `model_failed` once that stub is filled in.
+    #[allow(dead_code)]
+    failed: Vec<Vec<bool>>,
+}
+
+/// A cell whose support was emptied by an update and then restored.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub struct ModelFailure {
+    /// Player whose cell was restored.
+    pub player: PlayerId,
+    /// Cell that was restored.
+    pub cell: CellId,
+}
+
+/// How far [`replay`] carries the table.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum ReplayTo {
+    /// Uniform initialization, each prefix statement, then one tail update.
+    AfterTail,
+    /// [`Self::AfterTail`], then the execution update for this public result.
+    AfterExecution {
+        /// Published execution result.
+        executed: Option<PlayerId>,
+    },
+}
+
+impl CellTable {
+    /// Store `ln(weight)` for each positive weight and [`f64::NEG_INFINITY`] for each 0.
+    ///
+    /// `weights[player][roster]` is the caller's probability, including zeros
+    /// outside the relevant cell. This does not renormalize and does not mark a
+    /// model failure.
+    ///
+    /// Panics if the rows have different lengths, or if a weight is negative or
+    /// non-finite.
+    pub fn from_weights(weights: &[Vec<f64>]) -> Self {
+        let player_count = weights.len();
+        let roster_count = weights.first().map(Vec::len).unwrap_or(0);
+        for (player, row) in weights.iter().enumerate() {
+            assert_eq!(
+                row.len(),
+                roster_count,
+                "weight row {player} has length {}, expected {roster_count}",
+                row.len()
+            );
+            for (roster, weight) in row.iter().copied().enumerate() {
+                assert!(
+                    weight.is_finite() && weight >= 0.0,
+                    "weight at player {player} roster {roster} must be finite and non-negative, got {weight}"
+                );
+            }
+        }
+        let mut log_weights = Vec::with_capacity(player_count * roster_count);
+        for row in weights {
+            for weight in row.iter().copied() {
+                if weight > 0.0 {
+                    log_weights.push(weight.ln());
+                } else {
+                    log_weights.push(f64::NEG_INFINITY);
+                }
+            }
+        }
+        CellTable {
+            log_weights,
+            player_count,
+            roster_count,
+            failed: vec![Vec::new(); player_count],
+        }
+    }
+
+    /// Number of player rows.
+    pub fn player_count(&self) -> usize {
+        self.player_count
+    }
+
+    /// Number of roster columns.
+    pub fn roster_count(&self) -> usize {
+        self.roster_count
+    }
+
+    /// Log-weight of `roster` in `player`'s row.
+    ///
+    /// [`f64::NEG_INFINITY`] when the roster was dropped or is outside the cell.
+    /// Index is `player * roster_count + roster`.
+    #[allow(unused_variables)]
+    pub fn log_weight(&self, player: PlayerId, roster: RosterId) -> f64 {
+        todo!("belief::log_weight")
+    }
+
+    /// Probability of `roster` in `player`'s row.
+    ///
+    /// Zero when the log-weight is [`f64::NEG_INFINITY`].
+    #[allow(unused_variables)]
+    pub fn weight(&self, player: PlayerId, roster: RosterId) -> f64 {
+        todo!("belief::weight")
+    }
+
+    /// Whether an update emptied this cell and the previous weights were restored.
+    #[allow(unused_variables)]
+    pub fn model_failed(&self, player: PlayerId, cell: CellId) -> bool {
+        todo!("belief::model_failed")
+    }
+
+    /// Rosters in `cell` whose weight is strictly positive.
+    ///
+    /// This is the set `C` reads. It is not [`crate::CellPartition::members`].
+    /// The result has width `roster_count`, with high bits clear.
+    #[allow(unused_variables)]
+    pub fn positive_support(
+        &self,
+        cells: &CellPartition,
+        player: PlayerId,
+        cell: CellId,
+    ) -> BitSet {
+        todo!("belief::positive_support")
+    }
+}
+
+/// Uniform table: on each cell, weight `1 / |cell|` on its members and 0 elsewhere.
+///
+/// Log-weights are `ln` of those values. Failure flags are sized and all false.
+/// The empty transcript depends only on public data.
+#[allow(unused_variables)]
+pub fn uniform(game: &StaticGame, cells: &CellPartition) -> CellTable {
+    todo!("belief::uniform")
+}
+
+/// Whether player `player` is certain of `phi` at `roster` under this table.
+///
+/// True when the positive support of that player's cell at `roster` is a subset
+/// of `phi`. Does not read cell membership as the knowledge set, and does not
+/// treat a zero-weight roster as possible.
+#[allow(unused_variables)]
+pub fn certain(
+    table: &CellTable,
+    cells: &CellPartition,
+    player: PlayerId,
+    roster: RosterId,
+    phi: &BitSet,
+) -> bool {
+    todo!("belief::certain")
+}
+
+/// Rosters at which [`certain`] holds.
+///
+/// Recomputed from `table`. The result has the same width as `phi`, with high
+/// bits clear.
+#[allow(unused_variables)]
+pub fn certain_extension(
+    table: &CellTable,
+    cells: &CellPartition,
+    player: PlayerId,
+    phi: &BitSet,
+) -> BitSet {
+    todo!("belief::certain_extension")
+}
+
+/// Weight that `player`'s `cell` assigns to `phi`.
+///
+/// Sum of weights on rosters in `phi`. Weights outside the cell are zero.
+#[allow(unused_variables)]
+pub fn credence(
+    table: &CellTable,
+    cells: &CellPartition,
+    player: PlayerId,
+    cell: CellId,
+    phi: &BitSet,
+) -> f64 {
+    todo!("belief::credence")
+}
+
+/// `me`'s expected value of `other`'s credence in `phi`.
+///
+/// Sum over rosters `k` in `me`'s cell of `me`'s weight at `k` times `other`'s
+/// credence in `phi` on `other`'s cell at `k`.
+#[allow(unused_variables)]
+pub fn expected_credence(
+    table: &CellTable,
+    cells: &CellPartition,
+    me: PlayerId,
+    my_cell: CellId,
+    other: PlayerId,
+    phi: &BitSet,
+) -> f64 {
+    todo!("belief::expected_credence")
+}
+
+/// Apply one committed prefix statement.
+///
+/// Snapshot every cell's talk action from `attributed` before any weight changes.
+/// Query order is ascending [`PlayerId`], and within a player ascending [`CellId`],
+/// so newly interned ids are deterministic. The snapshot uses `view` as it stands
+/// before `statement` is appended.
+///
+/// For roster `k`, let `S(k)` be the seats whose snapshotted action is `Say`. The
+/// cell being updated contributes its own snapshotted action.
+///
+/// - [`Statement::Silence`], and `S(k)` empty: add 0 to the log-weight.
+/// - [`Statement::Said`], and the drawn speaker's snapshotted action is `Say` of
+///   that set: add `ln(1 / |S(k)|)`.
+/// - Otherwise set the log-weight to [`f64::NEG_INFINITY`].
+///
+/// Do not add `ln(0)` to a finite weight. Do not substitute likelihood 1 for
+/// `1 / |S(k)|`. Do not update only the speaker's cell. Then renormalize the
+/// survivors inside each cell in log space. If every member of a cell is
+/// [`f64::NEG_INFINITY`], restore that cell's pre-statement log-weights, mark
+/// [`CellTable::model_failed`], and include it in the returned list. `members`
+/// does not shrink.
+#[allow(unused_variables)]
+pub fn update_on_statement(
+    table: &mut CellTable,
+    game: &StaticGame,
+    cells: &CellPartition,
+    pool: &mut SetPool,
+    attributed: &dyn Policy,
+    view: &WorkingView,
+    statement: &Statement,
+) -> Vec<ModelFailure> {
+    todo!("belief::update_on_statement")
+}
+
+/// Apply the infinite silent tail as one update, not as one silence per stage.
+///
+/// `view` is the stored prefix with the trailing run already dropped
+/// (`silent_run == 0`, `tail_established == false`). At roster `k` the likelihood
+/// is 1 when `attributed` stays silent on every longer silent extension of that
+/// prefix, and 0 when some extension would broadcast. Likelihood 0 sets the
+/// log-weight to [`f64::NEG_INFINITY`]. A roster that is silent on the next stage
+/// and speaks on a later one is likelihood 0. One ordinary silence update would
+/// leave it in place. That zero is this function doing its job.
+///
+/// The walk that decides the per-roster likelihood is bounded by `stage_cap` and
+/// `stages_used`, and it quantifies over rosters. It is not
+/// [`crate::occupied_cells_stay_silent`], which only looks at occupied cells.
+/// Hypothetical updates inside the walk are not committed. Snapshot order matches
+/// [`update_on_statement`]. The same restore-and-mark rule applies when a cell's
+/// support is emptied.
+#[allow(unused_variables)]
+pub fn update_on_tail(
+    table: &mut CellTable,
+    game: &StaticGame,
+    cells: &CellPartition,
+    pool: &mut SetPool,
+    attributed: &dyn Policy,
+    view: &WorkingView,
+    stage_cap: u32,
+    stages_used: u32,
+) -> Vec<ModelFailure> {
+    todo!("belief::update_on_tail")
+}
+
+/// Reweight by the published execution result.
+///
+/// Snapshot ballots from `attributed` on the post-tail table before weights move.
+/// `view.tail_established` is set, so the vote reads the completed transcript.
+/// Likelihood is 1 where those ballots produce `executed`, and 0 otherwise.
+/// Several ballot vectors can share one result and stay in one public cell. Do
+/// not also filter the demon's row by the ballot the demon cast. The same
+/// restore-and-mark rule applies when a cell's support is emptied.
+#[allow(unused_variables)]
+pub fn update_on_execution(
+    table: &mut CellTable,
+    game: &StaticGame,
+    cells: &CellPartition,
+    attributed: &dyn Policy,
+    view: &WorkingView,
+    executed: Option<PlayerId>,
+) -> Vec<ModelFailure> {
+    todo!("belief::update_on_execution")
+}
+
+/// Rebuild a table from the stored prefix and the attributed policy.
+///
+/// Start from [`uniform`]. Apply [`update_on_statement`] to each prefix entry in
+/// order. Those silences are ordinary silence updates. Then apply one
+/// [`update_on_tail`]. `stages_used` is the number of deliberation rounds the
+/// live play had collected when it entered the tail, which is `round_log.len()`
+/// on the play record and can exceed `prefix`'s length. [`ReplayTo::AfterExecution`]
+/// then applies [`update_on_execution`]. There is no update on the score and none
+/// on the murder target.
+#[allow(unused_variables)]
+pub fn replay(
+    game: &StaticGame,
+    cells: &CellPartition,
+    pool: &mut SetPool,
+    attributed: &dyn Policy,
+    prefix: &Transcript,
+    through: ReplayTo,
+    stage_cap: u32,
+    stages_used: u32,
+) -> CellTable {
+    todo!("belief::replay")
+}
