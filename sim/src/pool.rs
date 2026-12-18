@@ -54,4 +54,9 @@ impl SetPool {
     pub fn is_empty(&self) -> bool {
         self.sets.is_empty()
     }
+
+    /// Sets in [`SetId`] order. Index `id.0` is the bitset [`Self::get`] returns.
+    pub fn sets(&self) -> &[BitSet] {
+        &self.sets
+    }
 }

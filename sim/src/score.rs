@@ -149,5 +149,11 @@ pub fn terminal_score(
 /// Alignment is `align_of[roster]`, not whether the seat is alive.
 #[allow(unused_variables)]
 pub fn utilities(game: &StaticGame, roster: RosterId, score: f64) -> Vec<f64> {
-    todo!("score::utilities")
+    game.align_of[roster.0 as usize]
+        .iter()
+        .map(|alignment| match alignment {
+            Alignment::Good => score,
+            Alignment::Evil => 1.0 - score,
+        })
+        .collect()
 }

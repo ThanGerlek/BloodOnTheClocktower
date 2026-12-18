@@ -1,0 +1,83 @@
+{
+  "characters": [
+    {
+      "alignment": "evil",
+      "demon": true,
+      "name": "Imp",
+      "predicate": true
+    },
+    {
+      "alignment": "evil",
+      "demon": false,
+      "name": "Gremlin",
+      "predicate": {
+        "even": "good"
+      }
+    },
+    {
+      "alignment": "evil",
+      "demon": false,
+      "name": "PaulHollywood",
+      "predicate": false
+    },
+    {
+      "alignment": "good",
+      "demon": false,
+      "name": "Cyborg",
+      "predicate": {
+        "align": [
+          1,
+          "evil"
+        ]
+      }
+    },
+    {
+      "alignment": "good",
+      "demon": false,
+      "name": "GreenSheep",
+      "predicate": {
+        "in_play": "Gremlin"
+      }
+    },
+    {
+      "alignment": "good",
+      "demon": false,
+      "name": "Perry",
+      "predicate": {
+        "even": "demon"
+      }
+    }
+  ],
+  "players": 5,
+  "roster": "random",
+  "seats": [
+    {
+      "play": "margin",
+      "step": true,
+      "watch": true
+    },
+    {
+      "play": "margin",
+      "step": false,
+      "watch": true
+    },
+    {
+      "play": "margin",
+      "step": false,
+      "watch": true
+    },
+    {
+      "play": "margin",
+      "step": false,
+      "watch": true
+    },
+    {
+      "play": "margin",
+      "step": false,
+      "watch": true
+    }
+  ],
+  "seed": 5,
+  "stage_cap": 32,
+  "urs": "enumerated"
+}

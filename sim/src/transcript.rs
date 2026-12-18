@@ -6,6 +6,7 @@
 //! silences sit in [`WorkingView::silent_run`] until a later broadcast commits
 //! them, or until the tail drop discards them.
 
+use crate::bitset::BitSet;
 use crate::engine::PlayError;
 use crate::ids::{PlayerId, SetId};
 
@@ -50,6 +51,12 @@ pub struct WorkingView {
     pub silent_run: u32,
     /// Whether the infinite tail has been established.
     pub tail_established: bool,
+    /// Interned bitsets, indexed by [`SetId`].
+    ///
+    /// Empty during deliberation. [`crate::play`] copies the pool here before the
+    /// vote, so a policy can read a broadcast without taking the pool. A missing
+    /// id has not been issued.
+    pub sets: Vec<BitSet>,
 }
 
 impl Default for WorkingView {
@@ -58,6 +65,7 @@ impl Default for WorkingView {
             prefix: Transcript::default(),
             silent_run: 0,
             tail_established: false,
+            sets: Vec::new(),
         }
     }
 }
@@ -92,5 +100,14 @@ pub fn check_talk(
     player: PlayerId,
     action: TalkAction,
 ) -> Result<(), PlayError> {
-    todo!("transcript::check_talk")
+    match action {
+        TalkAction::Silence => Ok(()),
+        TalkAction::Say(message) => {
+            if is_banned(prefix, player, message) {
+                Err(PlayError::IllegalTalk { player, action })
+            } else {
+                Ok(())
+            }
+        }
+    }
 }

@@ -130,6 +130,7 @@ fn level0_broadcasts_the_queried_cell_once() {
         }]),
         silent_run: 0,
         tail_established: false,
+        sets: Vec::new(),
     };
     let again = ctx(&game, &cells, &table, &banned, pid(0), CellId(1));
     assert_eq!(
@@ -164,6 +165,7 @@ fn level0_murder_excludes_the_demon_named_by_the_queried_observation() {
         prefix: Transcript::default(),
         silent_run: 0,
         tail_established: true,
+        sets: Vec::new(),
     };
     let query = ctx(&game, &cells, &table, &view, pid(1), cell);
     assert_eq!(query_obs_demon(&cells, 1, 0), Some(pid(0)));
@@ -200,6 +202,7 @@ fn submit_until_published_then_goes_silent() {
         }]),
         silent_run: 0,
         tail_established: false,
+        sets: Vec::new(),
     };
     let banned = ctx(&game, &cells, &table, &published, pid(0), CellId(0));
     assert_eq!(script.talk(&banned, &mut pool), TalkAction::Silence);
@@ -216,7 +219,7 @@ fn level_k_rejects_level_zero() {
     let view = WorkingView::default();
     let query = ctx(&game, &cells, &table, &view, pid(0), CellId(0));
     let mut pool = SetPool::new();
-    let _ = LevelK { level: 0 }.talk(&query, &mut pool);
+    let _ = LevelK::new(0).talk(&query, &mut pool);
 }
 
 #[test]
@@ -227,7 +230,7 @@ fn level_k_talk_stays_inside_the_generator() {
     let view = WorkingView::default();
     let query = ctx(&game, &cells, &table, &view, pid(0), CellId(1));
     let mut pool = SetPool::new();
-    let action = LevelK { level: 1 }.talk(&query, &mut pool);
+    let action = LevelK::new(1).talk(&query, &mut pool);
     let allowed = generator_ids(&query, &mut pool);
     match action {
         TalkAction::Silence => {}

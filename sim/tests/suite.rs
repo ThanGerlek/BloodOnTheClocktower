@@ -10,6 +10,10 @@ mod beliefs;
 mod cells;
 #[path = "layers/claims.rs"]
 mod claims;
+#[path = "layers/driven.rs"]
+mod driven;
+#[path = "layers/matchups.rs"]
+mod matchups;
 #[path = "layers/policies.rs"]
 mod policies;
 #[path = "layers/process.rs"]

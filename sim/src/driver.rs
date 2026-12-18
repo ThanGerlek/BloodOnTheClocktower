@@ -7,7 +7,7 @@
 //! the engine or the agent.
 
 use crate::draw::Draw;
-use crate::engine::{PlayError, SeatSpec};
+use crate::engine::{play, PlayError, Run, SeatSpec};
 use crate::game::StaticGame;
 use crate::ids::PlayerId;
 use crate::pool::SetPool;
@@ -34,7 +34,6 @@ pub struct BatchPlaySummary {
 /// of [`crate::play`]: one roster index, then one speaker index per round in which
 /// someone spoke. The first [`Err`] aborts the batch. Later plays are not run. A
 /// capped play is an `Ok` summary with `capped` set, not an error.
-#[allow(unused_variables)]
 pub fn batch(
     game: &StaticGame,
     pool: &SetPool,
@@ -43,5 +42,24 @@ pub fn batch(
     plays: usize,
     stage_cap: u32,
 ) -> Result<Vec<BatchPlaySummary>, PlayError> {
-    todo!("driver::batch")
+    let mut summaries = Vec::with_capacity(plays);
+    for _ in 0..plays {
+        let mut play_pool = pool.clone();
+        let summary = match play(game, &mut play_pool, seats, draw, stage_cap)? {
+            Run::Completed(done) => BatchPlaySummary {
+                score: Some(done.score),
+                executed: done.executed,
+                prefix_len: done.prefix.0.len(),
+                capped: false,
+            },
+            Run::Capped(done) => BatchPlaySummary {
+                score: None,
+                executed: None,
+                prefix_len: done.prefix.0.len(),
+                capped: true,
+            },
+        };
+        summaries.push(summary);
+    }
+    Ok(summaries)
 }

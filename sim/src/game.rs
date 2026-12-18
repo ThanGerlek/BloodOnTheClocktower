@@ -44,6 +44,46 @@ pub enum PredicateFormula {
     SeatAlign(PlayerId, Alignment),
     /// Seat `player` is the demon. This is not the same formula as "seat is Evil".
     SeatIsDemon(PlayerId),
+    /// The seat `offset` steps clockwise from `owner` is the demon.
+    ///
+    /// `0` is `owner`'s own seat. Negative offsets step the other way. The table
+    /// wraps. Rosters that do not seat `owner` are false.
+    RelativeDemon {
+        /// Character this predicate belongs to.
+        owner: CharacterId,
+        /// Steps clockwise from that character's seat.
+        offset: i32,
+    },
+    /// The seat `offset` steps clockwise from `owner` has this alignment.
+    RelativeAlign {
+        /// Character this predicate belongs to.
+        owner: CharacterId,
+        /// Steps clockwise from that character's seat.
+        offset: i32,
+        /// Team that seat must have.
+        alignment: Alignment,
+    },
+    /// The seat `offset` steps clockwise from `owner` holds `character`.
+    RelativeIs {
+        /// Character this predicate belongs to.
+        owner: CharacterId,
+        /// Steps clockwise from that character's seat.
+        offset: i32,
+        /// Character that must sit there.
+        character: CharacterId,
+    },
+    /// `character` is seated somewhere in the roster.
+    InPlay(CharacterId),
+    /// A count, or the demon's seat index, is even or odd.
+    ///
+    /// The demon's seat index uses the table's numbering: the first seat is `0`,
+    /// which is even.
+    Parity {
+        /// What is being counted.
+        of: ParityOf,
+        /// `true` for even, `false` for odd.
+        even: bool,
+    },
     /// Conjunction. Empty is true.
     And(Vec<PredicateFormula>),
     /// Disjunction. Empty is false.
@@ -54,6 +94,17 @@ pub enum PredicateFormula {
     True,
     /// No rosters.
     False,
+}
+
+/// What [`PredicateFormula::Parity`] looks at.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum ParityOf {
+    /// How many Evil seats the roster has.
+    Evil,
+    /// How many Good seats the roster has.
+    Good,
+    /// The demon's seat index. The first seat is `0`.
+    DemonSeat,
 }
 
 /// Character as supplied to the loaders, before its predicate is compiled.
@@ -381,6 +432,16 @@ fn check_formula(
         PredicateFormula::SeatAlign(player, _) | PredicateFormula::SeatIsDemon(player) => {
             check_seat(*player, n)
         }
+        PredicateFormula::RelativeDemon { owner, .. }
+        | PredicateFormula::RelativeAlign { owner, .. } => check_character(*owner, character_count),
+        PredicateFormula::RelativeIs {
+            owner, character, ..
+        } => {
+            check_character(*owner, character_count)?;
+            check_character(*character, character_count)
+        }
+        PredicateFormula::InPlay(character) => check_character(*character, character_count),
+        PredicateFormula::Parity { .. } => Ok(()),
         PredicateFormula::And(clauses) | PredicateFormula::Or(clauses) => {
             for clause in clauses {
                 check_formula(clause, character_count, n)?;
@@ -389,6 +450,14 @@ fn check_formula(
         }
         PredicateFormula::Not(inner) => check_formula(inner, character_count, n),
         PredicateFormula::True | PredicateFormula::False => Ok(()),
+    }
+}
+
+fn check_character(character: CharacterId, character_count: usize) -> Result<(), GameError> {
+    if character.0 as usize >= character_count {
+        Err(GameError::BadCharacter { character })
+    } else {
+        Ok(())
     }
 }
 
@@ -415,6 +484,26 @@ fn holds(
             let character = seated(characters, roster, *player)?;
             Ok(character.demon)
         }
+        PredicateFormula::RelativeDemon { owner, offset } => {
+            Ok(relative_seat(roster, *owner, *offset)
+                .is_some_and(|seat| characters[roster[seat].0 as usize].demon))
+        }
+        PredicateFormula::RelativeAlign {
+            owner,
+            offset,
+            alignment,
+        } => Ok(relative_seat(roster, *owner, *offset)
+            .is_some_and(|seat| characters[roster[seat].0 as usize].alignment == *alignment)),
+        PredicateFormula::RelativeIs {
+            owner,
+            offset,
+            character,
+        } => {
+            Ok(relative_seat(roster, *owner, *offset)
+                .is_some_and(|seat| roster[seat] == *character))
+        }
+        PredicateFormula::InPlay(character) => Ok(roster.contains(character)),
+        PredicateFormula::Parity { of, even } => Ok(parity_holds(characters, roster, *of) == *even),
         PredicateFormula::And(clauses) => {
             let mut value = true;
             for clause in clauses {
@@ -432,6 +521,42 @@ fn holds(
         PredicateFormula::Not(inner) => Ok(!holds(inner, characters, roster)?),
         PredicateFormula::True => Ok(true),
         PredicateFormula::False => Ok(false),
+    }
+}
+
+/// Seat `offset` steps clockwise from `owner`, wrapping. `None` when `owner` is not seated.
+fn relative_seat(roster: &[CharacterId], owner: CharacterId, offset: i32) -> Option<usize> {
+    let seat = roster.iter().position(|id| *id == owner)?;
+    let n = roster.len() as i32;
+    if n == 0 {
+        return None;
+    }
+    Some((seat as i32 + offset).rem_euclid(n) as usize)
+}
+
+/// `true` when the count or the demon's seat index is even.
+fn parity_holds(characters: &[Character], roster: &[CharacterId], of: ParityOf) -> bool {
+    match of {
+        ParityOf::Evil => {
+            roster
+                .iter()
+                .filter(|id| characters[id.0 as usize].alignment == Alignment::Evil)
+                .count()
+                % 2
+                == 0
+        }
+        ParityOf::Good => {
+            roster
+                .iter()
+                .filter(|id| characters[id.0 as usize].alignment == Alignment::Good)
+                .count()
+                % 2
+                == 0
+        }
+        ParityOf::DemonSeat => roster
+            .iter()
+            .position(|id| characters[id.0 as usize].demon)
+            .is_some_and(|seat| seat % 2 == 0),
     }
 }
 

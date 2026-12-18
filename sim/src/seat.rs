@@ -784,6 +784,7 @@ mod tests {
             prefix,
             silent_run: 1,
             tail_established: false,
+            sets: Vec::new(),
         };
         let own_talk = [TalkAction::Say(SetId(7))];
         let seat = SeatView {

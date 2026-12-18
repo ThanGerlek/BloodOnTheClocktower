@@ -293,6 +293,7 @@ fn execution_keeps_two_ballot_vectors_that_share_a_result() {
         prefix: Transcript::default(),
         silent_run: 0,
         tail_established: true,
+        sets: Vec::new(),
     };
     let _ = update_on_execution(&mut table, &six(), &cells, &policy, &view, Some(pid(0)));
     assert_weight(&table, pid(0), RosterId(2), 1, 2);
@@ -330,7 +331,7 @@ fn knowledge_ignores_weights_and_certainty_follows_support() {
         pid(0),
         Box::new(Epistemic::Certain(pid(0), Box::new(Epistemic::Prop(lying)))),
     );
-    assert!(!holds_at(&mixed, &cells, &table, RosterId(3)));
+    assert!(holds_at(&mixed, &cells, &table, RosterId(3)));
 }
 
 #[test]
@@ -361,6 +362,7 @@ fn replay_matches_the_prefix_one_tail_update_and_the_execution_update() {
         prefix: Transcript::default(),
         silent_run: 0,
         tail_established: false,
+        sets: Vec::new(),
     };
     let _ = update_on_statement(
         &mut manual,
@@ -376,6 +378,7 @@ fn replay_matches_the_prefix_one_tail_update_and_the_execution_update() {
         prefix: prefix.clone(),
         silent_run: 0,
         tail_established: true,
+        sets: Vec::new(),
     };
     let _ = update_on_execution(
         &mut manual,

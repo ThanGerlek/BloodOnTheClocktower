@@ -11,12 +11,13 @@ use sim::{
     resolve_broadcast, setup_agent, terminal_score, try_from_rows, uniform, update_on_execution,
     update_on_statement, update_on_tail, utilities, AgentSnapshot, Alignment, BatchPlaySummary,
     BitSet, CappedPlay, CellId, CellPartition, CellTable, Character, CharacterId, CharacterSpec,
-    Chooser, Claim, CliChooser, CompletedPlay, Cover, DemonSupport, DirectMurderView, DirectPlayer,
-    Draw, Engine, Epistemic, GameError, Level0, LevelK, ModelFailure, MurderCtx, Observation,
-    Phase, PlayError, PlayerId, PlayerMask, Policy, PredicateFormula, QueryCtx, ReplayTo, Reply,
-    Respond, Roster, RosterId, Run, ScoreError, ScriptChooser, ScriptedDraw, SeatSpec, SeatView,
-    SetId, SetPool, SetupError, Statement, StaticGame, StubPolicy, SubmitUntilPublished, TailCheck,
-    TalkAction, TalkChoice, Transcript, VoteGuess, WorkingView,
+    Chooser, Claim, CliChooser, CompletedPlay, Cover, DemonSupport, Diagnose, DirectMurderView,
+    DirectPlayer, Draw, Engine, Epistemic, Focal, GameError, Level0, LevelK, Margin, Mirror,
+    ModelFailure, MurderCtx, Observation, Phase, PlayError, PlayerId, PlayerMask, Policy,
+    PredicateFormula, QueryCtx, ReplayTo, Reply, Respond, Roster, RosterId, Run, ScoreError,
+    ScriptChooser, ScriptedDraw, SeatSpec, SeatView, SetId, SetPool, SetupError, Statement,
+    StaticGame, StubPolicy, SubmitUntilPublished, TailCheck, TalkAction, TalkChoice, Transcript,
+    VoteGuess, WorkingView,
 };
 
 #[test]
@@ -84,6 +85,10 @@ fn public_api_is_named() {
     );
     lock_policy(StubPolicy::talk, StubPolicy::vote, StubPolicy::murder);
     lock_policy(Cover::talk, Cover::vote, Cover::murder);
+    lock_policy(Focal::talk, Focal::vote, Focal::murder);
+    lock_policy(Mirror::talk, Mirror::vote, Mirror::murder);
+    lock_policy(Margin::talk, Margin::vote, Margin::murder);
+    lock_policy(Diagnose::talk, Diagnose::vote, Diagnose::murder);
     lock_policy(Reply::talk, Reply::vote, Reply::murder);
     lock_policy(DemonSupport::talk, DemonSupport::vote, DemonSupport::murder);
     lock_policy(Respond::talk, Respond::vote, Respond::murder);
@@ -400,6 +405,11 @@ fn touch_formula(formula: &PredicateFormula) -> u8 {
         PredicateFormula::SeatIs(_, _) => 0,
         PredicateFormula::SeatAlign(_, _) => 1,
         PredicateFormula::SeatIsDemon(_) => 2,
+        PredicateFormula::RelativeDemon { .. } => 8,
+        PredicateFormula::RelativeAlign { .. } => 9,
+        PredicateFormula::RelativeIs { .. } => 10,
+        PredicateFormula::InPlay(_) => 11,
+        PredicateFormula::Parity { .. } => 12,
         PredicateFormula::And(_) => 3,
         PredicateFormula::Or(_) => 4,
         PredicateFormula::Not(_) => 5,
@@ -511,6 +521,7 @@ fn touch_level0(level: Level0) -> u8 {
     match level {
         Level0::Silent => 0,
         Level0::BroadcastCell => 1,
+        Level0::Deceive => 2,
     }
 }
 

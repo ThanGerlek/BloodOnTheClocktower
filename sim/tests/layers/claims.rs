@@ -69,9 +69,11 @@ fn compile_atoms_and_keeps_the_id_when_the_table_changes() {
     );
     assert_eq!(knows, certain, "equal extensions are one id");
 
+    // Cell {1, 4} straddles the claim. Zeroing roster 1 leaves support {4},
+    // so certainty becomes true at both rosters and the compiled id changes.
     let mut shifted = uniform_weights(&cells);
-    shifted[2][3] = 0.0;
-    shifted[2][5] = 1.0;
+    shifted[2][1] = 0.0;
+    shifted[2][4] = 1.0;
     let later = CellTable::from_weights(&shifted);
     let later_ctx = context(&game, &cells, &later, &view, pid(0), CellId(1));
     let certain_later = compile(

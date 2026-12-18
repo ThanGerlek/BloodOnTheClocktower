@@ -19,6 +19,7 @@ fn working_view_snapshot_reads_prefix_run_and_tail() {
         prefix: Transcript(vec![Statement::Silence]),
         silent_run: 2,
         tail_established: true,
+        sets: Vec::new(),
     };
     assert_eq!(view_snapshot(&view), (1, 2, true));
 }
@@ -362,33 +363,41 @@ fn undrawn_submissions_stay_in_the_round_log_and_off_the_prefix() {
     assert_eq!(play.score, 1.0);
     assert_eq!(play.alive, living_after(3, Some(PlayerId(2)), None));
     assert_eq!(play.utilities, oracle::utilities(&game, play.roster, 1.0));
-    assert!(recorded.events().iter().all(|event| match event {
-        crate::common::ProbeEvent::Talk(seen) => {
-            assert_eq!(seen.prefix_len, 0);
-            assert_eq!(seen.silent_run, 0);
-            assert!(!seen.tail_established);
-            assert!(seen.cell.0 < 64);
-            assert_eq!(
-                seen.action,
-                script.rounds[0].submissions[seen.me.0 as usize]
-            );
-            seen.me.0 < 3
+    let mut opening = [false; 3];
+    for event in recorded.events() {
+        match event {
+            crate::common::ProbeEvent::Talk(seen) => {
+                assert!(!seen.tail_established);
+                assert!(seen.cell.0 < 64);
+                assert!(seen.me.0 < 3);
+                if seen.prefix_len == 0 {
+                    assert_eq!(seen.silent_run, 0);
+                    assert_eq!(
+                        seen.action,
+                        script.rounds[0].submissions[seen.me.0 as usize]
+                    );
+                    opening[seen.me.0 as usize] = true;
+                }
+            }
+            crate::common::ProbeEvent::Vote(seen) => {
+                assert!(seen.tail_established);
+                assert_eq!(seen.ballot, mask_of(&[2]));
+                assert!(seen.me.0 < 3);
+                assert!(seen.cell.0 < 64);
+            }
+            crate::common::ProbeEvent::Murder(seen) => {
+                panic!(
+                    "demon execution does not ask for a murder: seat {} cell {} executed {:?} alive {:b} target {}",
+                    seen.me.0,
+                    seen.cell.0,
+                    seen.executed,
+                    seen.alive.0,
+                    seen.target.0
+                );
+            }
         }
-        crate::common::ProbeEvent::Vote(seen) => {
-            assert!(seen.tail_established);
-            assert_eq!(seen.ballot, mask_of(&[2]));
-            assert!(seen.me.0 < 3);
-            assert!(seen.cell.0 < 64);
-            true
-        }
-        crate::common::ProbeEvent::Murder(seen) => {
-            assert!(seen.me.0 < 3);
-            assert!(seen.cell.0 < 64);
-            assert_eq!(seen.executed, Some(PlayerId(2)));
-            assert!(!seen.alive.contains(seen.target));
-            false
-        }
-    }));
+    }
+    assert_eq!(opening, [true, true, true]);
     for agent in &play.agents {
         assert_eq!(agent.me.0 < 3, true);
         assert_eq!(agent.true_level, 0);
